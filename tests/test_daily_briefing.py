@@ -71,7 +71,7 @@ class DailyBriefingTests(unittest.TestCase):
             [part.get_content_type() for part in message.get_payload()],
         )
 
-    def test_main_renders_only_to_approved_recipient(self):
+    def test_main_renders_only_to_approved_recipients(self):
         with tempfile.TemporaryDirectory() as directory:
             input_path = Path(directory) / "input.json"
             output_path = Path(directory) / "output.json"
@@ -80,11 +80,25 @@ class DailyBriefingTests(unittest.TestCase):
             run.main([
                 "--input", str(input_path),
                 "--output", str(output_path),
-                "--to", "jupiter@sk.com",
+                "--to",
+                "jupiter@sk.com",
+                "hc.yoon@sk.com",
+                "lee.hojeong@sk.com",
+                "hoyoonlee@sk.com",
+                "jslim27@sk.com",
             ])
 
             email = json.loads(output_path.read_text(encoding="utf-8"))
-            self.assertEqual(["jupiter@sk.com"], email["to"])
+            self.assertEqual(
+                [
+                    "jupiter@sk.com",
+                    "hc.yoon@sk.com",
+                    "lee.hojeong@sk.com",
+                    "hoyoonlee@sk.com",
+                    "jslim27@sk.com",
+                ],
+                email["to"],
+            )
 
     def test_rejects_unapproved_recipient(self):
         with self.assertRaisesRegex(ValueError, "허용된 수신자"):

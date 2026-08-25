@@ -11,12 +11,14 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from config import CATEGORIES
+from config import CATEGORIES, RECIPIENT_EMAIL
 from send_email import build_email
 from sources import classify_domain
 
 KST = timezone(timedelta(hours=9))
-APPROVED_RECIPIENT = "jupiter@sk.com"
+APPROVED_RECIPIENTS = tuple(
+    RECIPIENT_EMAIL if isinstance(RECIPIENT_EMAIL, list) else [RECIPIENT_EMAIL]
+)
 DEFAULT_OUTPUT = Path(tempfile.gettempdir()) / "email_output.json"
 REQUIRED_INSIGHT_SECTIONS = (
     "## 배경",
@@ -30,7 +32,12 @@ def _parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="Briefing input JSON")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Rendered email JSON")
-    parser.add_argument("--to", default=APPROVED_RECIPIENT, help="Approved recipient")
+    parser.add_argument(
+        "--to",
+        nargs="+",
+        default=list(APPROVED_RECIPIENTS),
+        help="Approved recipients",
+    )
     parser.add_argument(
         "--send",
         action="store_true",
@@ -87,8 +94,10 @@ def validate_input(data: dict) -> None:
 
 def main(argv=None):
     args = _parse_args(argv)
-    if args.to != APPROVED_RECIPIENT:
-        raise ValueError(f"현재 허용된 수신자는 {APPROVED_RECIPIENT}뿐입니다.")
+    if tuple(args.to) != APPROVED_RECIPIENTS:
+        raise ValueError(
+            f"현재 허용된 수신자는 {', '.join(APPROVED_RECIPIENTS)}입니다."
+        )
 
     with args.input.open(encoding="utf-8") as file:
         data = json.load(file)
@@ -101,7 +110,7 @@ def main(argv=None):
         data["insight"],
         articles[0],
         date_str,
-        recipients=[args.to],
+        recipients=list(args.to),
     )
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
