@@ -1,9 +1,22 @@
 # Codex 예약 프롬프트 백업
 
-> - 대상 브랜치: `main`
-> - 표준 워크플로: `.agents/skills/daily-news-briefing/SKILL.md`
-> - 이 파일은 예약 프롬프트의 짧은 백업이며, 매 실행 시 읽을 필요가 없습니다.
+> 대상: main · 매일 09:00 Asia/Seoul · 현재 모드: Gmail 초안 전용
+> 이 파일은 실제 예약 프롬프트의 백업이며 정상 실행 때 읽을 필요가 없습니다.
 
 ```text
-Jayk-resonance/Claude-web 저장소의 main 브랜치에서 $daily-news-briefing Skill을 사용해 오늘의 브리핑을 실행하라. Exa 고급검색의 서버측 날짜·출처 필터를 우선 사용하고, 기사 10~15건을 목표로 하되 8건 미만이면 발송하지 마라. Skill의 승인된 5명 수신자·중복 방지·multipart/alternative 발송·검증 실패 시 무재시도 규칙을 그대로 지켜라.
+매일 오전 9시(Asia/Seoul, 주말 포함)에 다음 저장소의 main 브랜치로 EV·배터리·ESS 뉴스 브리핑을 작성하라.
+
+C:\Users\Jupiter King\Documents\Codex\2026-08-22\https-github-com-jayk-resonance-claude\work\claude-web-inspect
+
+현재 전달 모드는 초안 전용이다. 사용자가 발송 재개를 명시적으로 승인하고 이 예약 설정을 변경하기 전까지, 완성된 브리핑은 연결된 Gmail 계정의 초안으로만 저장하라. send_email, send_draft, run.py --send를 비롯한 모든 발송 경로를 사용하지 마라.
+
+Git은 origin/main fetch와 clean main의 fast-forward만 허용한다. 이후 저장소의 .agents/skills/daily-news-briefing/SKILL.md를 직접 열어 끝까지 읽고 표준 워크플로로 따라라. 설치된 Skill 목록에 daily-news-briefing이 없어도 이 파일이 있으면 계속하라. 파일이 없거나 유효하지 않으면 수집·생성·초안 저장을 중단하고 정확한 경로와 원인을 보고하라. 정상 실행에서는 README.md, daily_briefing/ROUTINE_PROMPT.md, Python 소스를 다시 읽지 마라.
+
+수집 범위는 전날 09:00 이상 오늘 09:00 미만 KST이다. 늦게 시작해도 해당 날짜의 09:00 마감을 유지하라. Exa web_search_advanced_exa의 서버측 발행시각·출처 필터와 짧은 하이라이트로 후보를 선별하고, 채택 후보만 본문을 추가 수집하라. Exa의 별도 생성 요약은 사용하지 않는다. 기사 10~15건을 목표로 하며, 원문의 정확한 발행시각을 재검증한 유효 기사가 8건 미만이면 Skill의 보완 검색 사다리를 수행하라. 그래도 8건 미만이면 메일을 생성하거나 초안으로 저장하지 말고 수집 부족으로 보고하라.
+
+중요도는 SK온 사업과의 직접성, 영향 규모, 확정성·시점, 신규성의 Skill 점수표와 상한 규칙으로 판단하라. 단순 투자금액·기사 순서·카테고리로 고득점을 주지 말고 반복 이슈를 감점하라. 기사별 impact_reason을 남기고 전체 카테고리를 통틀어 중요도 내림차순으로 정렬하라. 각 summary는 확인된 사실 중심의 한국어 세 문장을 실제 줄바꿈으로 구분하라. Codex가 한 번 작성한 요약을 Python이 text/plain과 text/html에 재사용한다. insight_article_url로 심층분석 대상을 명시하고 제목과 본문의 주제가 일치하는지 검증하라. SK온 시사점은 공개 보도에 근거한 AI 분석임을 밝히고 내부 정보나 미확인 계획처럼 표현하지 마라.
+
+초안의 To는 jupiter@sk.com, hc.yoon@sk.com, lee.hojeong@sk.com, hoyoonlee@sk.com, jslim27@sk.com 순서의 정확히 5명이며 Cc/Bcc는 금지한다. 생성 전에 같은 날짜·제목·전체 수신자의 보낸메일과 초안을 확인하고, 이미 있으면 중복 생성하지 말고 기존 ID를 보고하라. 검증된 text/plain과 text/html을 multipart/alternative로 구성해 Gmail create_draft로 한 번 저장한 뒤 DRAFT 상태이며 SENT가 아님을 확인하라. 승인 심사 거절은 Gmail 전달 실패와 구분해 기록하고 우회하거나 재시도하지 마라. 저장 결과가 모호하면 읽기 확인만 하고 중복 쓰기를 하지 마라.
+
+실행 기록에는 실제 KST 시작·종료, 예정 09:00 마감, 사용 커밋, 수집·유효 기사 수, 전달 모드, 마지막 완료 단계, 결과 상태와 초안 ID를 남겨라. 과거 실패 기록만으로 새 날짜의 초안 실행을 막지 마라.
 ```

@@ -64,14 +64,16 @@ def validate_input(data: dict) -> None:
         raise ValueError(f"insight 필수 섹션이 없습니다: {', '.join(missing_sections)}")
 
     date_str = data.get("date_str")
-    if date_str:
-        datetime.strptime(date_str, "%Y-%m-%d")
+    end = datetime.strptime(
+        date_str or datetime.now(KST).strftime("%Y-%m-%d"), "%Y-%m-%d"
+    ).replace(hour=9, tzinfo=KST)
+    start = end - timedelta(days=1)
 
     seen_urls = set()
     for index, article in enumerate(articles, start=1):
         if not isinstance(article, dict):
             raise ValueError(f"기사 {index}가 객체가 아닙니다.")
-        for field in ("title", "url", "publishedAt", "category", "summary", "impact_score"):
+        for field in ("title", "url", "publishedAt", "category", "summary", "impact_score", "impact_reason"):
             if field not in article or article[field] in (None, ""):
                 raise ValueError(f"기사 {index}의 {field}가 비어 있습니다.")
 
@@ -89,7 +91,18 @@ def validate_input(data: dict) -> None:
         score = article["impact_score"]
         if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 10:
             raise ValueError(f"기사 {index}의 impact_score는 1~10 정수여야 합니다.")
-        datetime.fromisoformat(str(article["publishedAt"]).replace("Z", "+00:00"))
+        reason = article["impact_reason"]
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(f"기사 {index}의 impact_reason에 점수 근거가 필요합니다.")
+        summary = article["summary"]
+        if not isinstance(summary, str) or len([line for line in summary.splitlines() if line.strip()]) != 3:
+            raise ValueError(f"기사 {index}의 summary는 문장마다 줄을 나눈 3개 줄이어야 합니다.")
+        published = datetime.fromisoformat(str(article["publishedAt"]).replace("Z", "+00:00"))
+        if published.tzinfo is None or not start <= published < end:
+            raise ValueError(f"기사 {index}의 publishedAt이 KST 수집 범위를 벗어났거나 시간대가 없습니다.")
+
+    if data.get("insight_article_url") not in seen_urls:
+        raise ValueError("insight_article_url은 articles에 포함된 원문 URL이어야 합니다.")
 
 
 def main(argv=None):
@@ -105,10 +118,13 @@ def main(argv=None):
 
     date_str = data.get("date_str") or datetime.now(KST).strftime("%Y-%m-%d")
     articles = sorted(data["articles"], key=lambda item: item["impact_score"], reverse=True)
+    insight_article = next(
+        article for article in articles if article["url"] == data["insight_article_url"]
+    )
     email_params = build_email(
         articles,
         data["insight"],
-        articles[0],
+        insight_article,
         date_str,
         recipients=list(args.to),
     )

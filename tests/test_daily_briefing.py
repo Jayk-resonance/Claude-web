@@ -18,8 +18,9 @@ def sample_data():
         "url": "https://example.com/article-0?a=1&b=2",
         "publishedAt": "2026-08-24T08:00:00+09:00",
         "category": "EV 배터리 기술/산업",
-        "summary": "첫 줄\n둘째 줄",
+        "summary": "첫 문장입니다.\n둘째 문장입니다.\n셋째 문장입니다.",
         "impact_score": 8,
+        "impact_reason": "직접성 3 + 규모 2 + 확정성 2 + 신규성 1 = 8",
     }
     articles = [first_article]
     for index in range(1, 8):
@@ -29,13 +30,15 @@ def sample_data():
                 "url": f"https://example.com/article-{index}",
                 "publishedAt": "2026-08-24T08:00:00+09:00",
                 "category": "EV 배터리 기술/산업",
-                "summary": "요약",
+                "summary": "첫 문장입니다.\n둘째 문장입니다.\n셋째 문장입니다.",
                 "impact_score": 7,
+                "impact_reason": "직접성 2 + 규모 2 + 확정성 2 + 신규성 1 = 7",
             }
         )
     return {
         "date_str": "2026-08-24",
         "articles": articles,
+        "insight_article_url": articles[0]["url"],
         "insight": (
             "## 배경\n**확인된 사실** <img src=x onerror=alert(1)>\n"
             "## 핵심 내용\n핵심\n"
@@ -121,6 +124,71 @@ class DailyBriefingTests(unittest.TestCase):
         data["articles"] = data["articles"][:7]
         with self.assertRaisesRegex(ValueError, "8건 이상"):
             run.validate_input(data)
+
+    def test_rejects_short_summary(self):
+        data = sample_data()
+        data["articles"][0]["summary"] = "한 줄 요약입니다."
+        with self.assertRaisesRegex(ValueError, "3개 줄"):
+            run.validate_input(data)
+
+    def test_rejects_missing_or_blank_score_reason(self):
+        for reason in (None, "   "):
+            data = sample_data()
+            data["articles"][0]["impact_reason"] = reason
+            with self.assertRaisesRegex(ValueError, "impact_reason"):
+                run.validate_input(data)
+
+    def test_tied_scores_preserve_rubric_order_not_category_order(self):
+        data = sample_data()
+        data["articles"][0].update(title="직접 경쟁사", category="SK온/배터리 경쟁사")
+        data["articles"][1].update(title="간접 시장", category="EV Maker", impact_score=8)
+        email = build_email(data["articles"], data["insight"], data["articles"][0], data["date_str"])
+        for body in (email["textBody"], email["htmlBody"]):
+            self.assertLess(body.index("직접 경쟁사"), body.index("간접 시장"))
+
+    def test_exact_kst_window_and_timezone_required(self):
+        for timestamp in ("2026-08-23T08:59:59+09:00", "2026-08-24T09:00:00+09:00", "2026-08-24T08:00:00"):
+            with self.subTest(timestamp=timestamp):
+                data = sample_data()
+                data["articles"][0]["publishedAt"] = timestamp
+                with self.assertRaisesRegex(ValueError, "KST 수집 범위"):
+                    run.validate_input(data)
+        data = sample_data()
+        data["articles"][0]["publishedAt"] = "2026-08-23T00:00:00Z"
+        run.validate_input(data)
+
+    def test_rejects_missing_or_unknown_insight_article(self):
+        for url in (None, "https://example.com/missing"):
+            data = sample_data()
+            data["insight_article_url"] = url
+            with self.assertRaisesRegex(ValueError, "insight_article_url"):
+                run.validate_input(data)
+
+    def test_selected_insight_is_not_replaced_by_first_tied_article(self):
+        data = sample_data()
+        data["articles"][0]["title"] = "구동부품 공장"
+        data["articles"][1]["title"] = "경쟁사 자금 확보"
+        data["articles"][1]["impact_score"] = 8
+        data["insight_article_url"] = data["articles"][1]["url"]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.json"
+            target = Path(directory) / "output.json"
+            source.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            email = run.main(["--input", str(source), "--output", str(target)])
+        for body in (email["textBody"], email["htmlBody"]):
+            insight = body.split("주목 기사 인사이트", 1)[1]
+            self.assertIn("경쟁사 자금 확보", insight)
+            self.assertNotIn("구동부품 공장", insight)
+
+    def test_scores_sort_across_categories_and_summary_lines_survive(self):
+        data = sample_data()
+        data["articles"][0].update(title="낮은 중요도", category="EV Maker", impact_score=4)
+        data["articles"][1].update(title="높은 중요도", category="SK온/배터리 경쟁사", impact_score=9)
+        email = build_email(data["articles"], data["insight"], data["articles"][1], data["date_str"])
+        for body in (email["textBody"], email["htmlBody"]):
+            self.assertLess(body.index("높은 중요도"), body.index("낮은 중요도"))
+        self.assertIn("첫 문장입니다.<br>둘째 문장입니다.<br>셋째 문장입니다.", email["htmlBody"])
+        self.assertIn("첫 문장입니다.\n둘째 문장입니다.\n셋째 문장입니다.", email["textBody"])
 
 
 if __name__ == "__main__":

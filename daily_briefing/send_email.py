@@ -2,7 +2,7 @@ import re
 from html import escape
 from datetime import datetime, timedelta, timezone
 
-from config import RECIPIENT_EMAIL, CATEGORIES
+from config import RECIPIENT_EMAIL
 
 KST = timezone(timedelta(hours=9))
 
@@ -54,7 +54,7 @@ def _render_insight_html(insight_text: str) -> str:
     return "".join(lines)
 
 
-def _render_plain_text(articles: list[dict], insight_text: str, date_str: str) -> str:
+def _render_plain_text(articles: list[dict], insight_text: str, date_str: str, top_article: dict) -> str:
     """HTML을 표시하지 못하는 수신자를 위한 텍스트 대체 본문을 만든다."""
     lines = [
         f"AI Morning Brief — {date_str}",
@@ -74,7 +74,7 @@ def _render_plain_text(articles: list[dict], insight_text: str, date_str: str) -
                 summary,
             ]
         )
-    lines.extend(["", "주목 기사 인사이트", "", insight_text, "", f"{date_str} KST 09:00 기준"])
+    lines.extend(["", "주목 기사 인사이트", str(top_article["title"]), str(top_article["url"]), "", insight_text, "", f"{date_str} KST 09:00 기준"])
     return "\n".join(lines)
 
 
@@ -87,19 +87,18 @@ def build_email(
 ) -> dict:
     """이메일 파라미터(to/subject/textBody/htmlBody)를 반환한다.
 
-    Gmail API 자동 발송(run.py) 및 발송 실패 시 Gmail MCP create_draft 폴백에
-    공통으로 사용된다.
+    로컬 렌더링과 명시적으로 선택된 Gmail 초안·발송 모드에 공통으로 사용된다.
     """
     subject = f"[AI Morning Brief] {date_str} 배터리 (EV/ESS) 핵심 동향"
 
-    # 카테고리 순서(config.CATEGORIES) → 카테고리 내 impact_score 내림차순
-    cat_order = {cat: i for i, cat in enumerate(CATEGORIES)}
+    # 중요도 내림차순. 동점이면 Skill이 세부 근거로 정한 입력 순서를 유지한다.
     sorted_articles = sorted(
         articles,
-        key=lambda a: (cat_order.get(a.get("category", ""), 99), -a.get("impact_score", 0)),
+        key=lambda a: a.get("impact_score", 0),
+        reverse=True,
     )
 
-    text_body = _render_plain_text(sorted_articles, insight_text, date_str)
+    text_body = _render_plain_text(sorted_articles, insight_text, date_str, top_article)
 
     article_rows = ""
     prev_cat = None
