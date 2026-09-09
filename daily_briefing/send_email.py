@@ -2,7 +2,7 @@ import re
 from html import escape
 from datetime import datetime, timedelta, timezone
 
-from config import RECIPIENT_EMAIL
+from config import CATEGORIES, RECIPIENT_EMAIL
 
 KST = timezone(timedelta(hours=9))
 
@@ -31,6 +31,39 @@ def _impact_circle(score: int) -> str:
     )
 
 
+def _article_sort_key(article: dict) -> tuple:
+    """Skill 점수와 구성요소 순서로 기사 우선순위를 정한다."""
+    components = article.get("impact_components") or {}
+    return (
+        article.get("impact_score", 0),
+        components.get("business_proximity", 0),
+        components.get("materiality", 0),
+        components.get("certainty_timing", 0),
+        components.get("novelty", 0),
+    )
+
+
+def _group_articles(articles: list[dict]) -> list[tuple[str, list[dict]]]:
+    """카테고리별로 묶고, 강한 기사가 있는 카테고리를 먼저 배치한다."""
+    grouped = {}
+    for article in articles:
+        grouped.setdefault(article.get("category", ""), []).append(article)
+
+    category_index = {category: index for index, category in enumerate(CATEGORIES)}
+    ordered_categories = sorted(
+        grouped,
+        key=lambda category: (
+            max(_article_sort_key(article) for article in grouped[category]),
+            -category_index.get(category, len(CATEGORIES)),
+        ),
+        reverse=True,
+    )
+    return [
+        (category, sorted(grouped[category], key=_article_sort_key, reverse=True))
+        for category in ordered_categories
+    ]
+
+
 def _render_insight_html(insight_text: str) -> str:
     """인사이트 텍스트를 HTML로 변환한다.
 
@@ -54,7 +87,7 @@ def _render_insight_html(insight_text: str) -> str:
     return "".join(lines)
 
 
-def _render_plain_text(articles: list[dict], insight_text: str, date_str: str, top_article: dict) -> str:
+def _render_plain_text(article_groups: list[tuple[str, list[dict]]], insight_text: str, date_str: str, top_article: dict) -> str:
     """HTML을 표시하지 못하는 수신자를 위한 텍스트 대체 본문을 만든다."""
     lines = [
         f"AI Morning Brief — {date_str}",
@@ -62,18 +95,20 @@ def _render_plain_text(articles: list[dict], insight_text: str, date_str: str, t
         "",
         "오늘의 주요 기사",
     ]
-    for article in articles:
-        summary = str(article.get("summary", "")).replace("\\n", "\n")
-        lines.extend(
-            [
-                "",
-                f"[{article.get('category', '')}] {_format_date_kst(article.get('publishedAt', ''))} "
-                f"| Impact Score: {article.get('impact_score', '')}/10",
-                str(article.get("title", "")),
-                str(article.get("url", "")),
-                summary,
-            ]
-        )
+    for category, articles in article_groups:
+        lines.extend(["", f"## {category} ({len(articles)}건)"])
+        for article in articles:
+            summary = str(article.get("summary", "")).replace("\\n", "\n")
+            lines.extend(
+                [
+                    "",
+                    f"{_format_date_kst(article.get('publishedAt', ''))} "
+                    f"| Impact Score: {article.get('impact_score', '')}/10",
+                    str(article.get("title", "")),
+                    str(article.get("url", "")),
+                    summary,
+                ]
+            )
     lines.extend(["", "주목 기사 인사이트", str(top_article["title"]), str(top_article["url"]), "", insight_text, "", f"{date_str} KST 09:00 기준"])
     return "\n".join(lines)
 
@@ -91,29 +126,26 @@ def build_email(
     """
     subject = f"[AI Morning Brief] {date_str} 배터리 (EV/ESS) 핵심 동향"
 
-    # 중요도 내림차순. 동점이면 Skill이 세부 근거로 정한 입력 순서를 유지한다.
-    sorted_articles = sorted(
-        articles,
-        key=lambda a: a.get("impact_score", 0),
-        reverse=True,
-    )
-
-    text_body = _render_plain_text(sorted_articles, insight_text, date_str, top_article)
+    article_groups = _group_articles(articles)
+    text_body = _render_plain_text(article_groups, insight_text, date_str, top_article)
 
     article_rows = ""
-    prev_cat = None
-    for a in sorted_articles:
-        summary = escape(str(a.get("summary", ""))).replace("\\n", "<br>").replace("\n", "<br>")
-        cat = escape(str(a.get("category", "")))
-        title = escape(str(a["title"]))
-        url = escape(str(a.get("url", "")), quote=True)
-        date_str_cell = _format_date_kst(a.get("publishedAt", ""))
-        score = a.get("impact_score", 0)
-        cat_bg = ' style="background:#fafafa"' if cat != prev_cat else ""
-        prev_cat = cat
+    for category, grouped_articles in article_groups:
+        safe_category = escape(str(category))
         article_rows += f"""
-        <tr{cat_bg}>
-          <td style="padding:8px;border:1px solid #ddd;color:#555;font-size:12px">{cat}</td>
+        <tr>
+          <td colspan="3" style="padding:9px 8px;background:#eef3fb;border:1px solid #d7e1f0;font-weight:bold;color:#24466f">
+            {safe_category} <span style="font-weight:normal;color:#6d7f96;font-size:11px">({len(grouped_articles)}건)</span>
+          </td>
+        </tr>"""
+        for article in grouped_articles:
+            summary = escape(str(article.get("summary", ""))).replace("\\n", "<br>").replace("\n", "<br>")
+            title = escape(str(article["title"]))
+            url = escape(str(article.get("url", "")), quote=True)
+            date_str_cell = _format_date_kst(article.get("publishedAt", ""))
+            score = article.get("impact_score", 0)
+            article_rows += f"""
+        <tr>
           <td style="padding:8px;border:1px solid #ddd;color:#555;font-size:12px;white-space:nowrap">{date_str_cell}</td>
           <td style="padding:8px;border:1px solid #ddd;font-size:13px">
             <a href="{url}" style="color:#1a73e8;text-decoration:none">{title}</a><br>
@@ -145,7 +177,6 @@ def build_email(
 <h3 style="color:#333;margin-top:24px">오늘의 주요 기사</h3>
 <table style="width:100%;border-collapse:collapse">
   <tr style="background:#f5f5f5">
-    <th style="padding:8px;border:1px solid #ddd;text-align:left;width:140px">카테고리</th>
     <th style="padding:8px;border:1px solid #ddd;text-align:left;width:50px">날짜</th>
     <th style="padding:8px;border:1px solid #ddd;text-align:left">제목 / 요약</th>
     <th style="padding:8px;border:1px solid #ddd;text-align:center;width:60px">중요도</th>

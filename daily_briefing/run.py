@@ -26,6 +26,12 @@ REQUIRED_INSIGHT_SECTIONS = (
     "## 산업 영향",
     "## SK온 관점에서의 시사점",
 )
+IMPACT_COMPONENT_RANGES = {
+    "business_proximity": (0, 3),
+    "materiality": (0, 3),
+    "certainty_timing": (0, 2),
+    "novelty": (0, 2),
+}
 
 
 def _parse_args(argv=None):
@@ -73,7 +79,17 @@ def validate_input(data: dict) -> None:
     for index, article in enumerate(articles, start=1):
         if not isinstance(article, dict):
             raise ValueError(f"기사 {index}가 객체가 아닙니다.")
-        for field in ("title", "url", "publishedAt", "category", "summary", "impact_score", "impact_reason"):
+        for field in (
+            "title",
+            "url",
+            "publishedAt",
+            "category",
+            "summary",
+            "impact_score",
+            "impact_reason",
+            "impact_components",
+            "is_repeat",
+        ):
             if field not in article or article[field] in (None, ""):
                 raise ValueError(f"기사 {index}의 {field}가 비어 있습니다.")
 
@@ -94,6 +110,25 @@ def validate_input(data: dict) -> None:
         reason = article["impact_reason"]
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError(f"기사 {index}의 impact_reason에 점수 근거가 필요합니다.")
+        components = article["impact_components"]
+        if not isinstance(components, dict) or set(components) != set(IMPACT_COMPONENT_RANGES):
+            raise ValueError(f"기사 {index}의 impact_components 구성이 올바르지 않습니다.")
+        for name, (minimum, maximum) in IMPACT_COMPONENT_RANGES.items():
+            value = components[name]
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise ValueError(
+                    f"기사 {index}의 impact_components.{name}은 {minimum}~{maximum} 정수여야 합니다."
+                )
+        if not isinstance(article["is_repeat"], bool):
+            raise ValueError(f"기사 {index}의 is_repeat는 true/false여야 합니다.")
+
+        expected_score = max(1, sum(components.values()))
+        if article["is_repeat"] and components["novelty"] == 0:
+            expected_score = min(expected_score, 4)
+        if score != expected_score:
+            raise ValueError(
+                f"기사 {index}의 impact_score가 구성요소 합계 또는 반복기사 상한과 일치하지 않습니다."
+            )
         summary = article["summary"]
         if not isinstance(summary, str) or len([line for line in summary.splitlines() if line.strip()]) != 3:
             raise ValueError(f"기사 {index}의 summary는 문장마다 줄을 나눈 3개 줄이어야 합니다.")
@@ -117,7 +152,7 @@ def main(argv=None):
     validate_input(data)
 
     date_str = data.get("date_str") or datetime.now(KST).strftime("%Y-%m-%d")
-    articles = sorted(data["articles"], key=lambda item: item["impact_score"], reverse=True)
+    articles = data["articles"]
     insight_article = next(
         article for article in articles if article["url"] == data["insight_article_url"]
     )

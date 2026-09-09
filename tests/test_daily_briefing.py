@@ -21,6 +21,13 @@ def sample_data():
         "summary": "첫 문장입니다.\n둘째 문장입니다.\n셋째 문장입니다.",
         "impact_score": 8,
         "impact_reason": "직접성 3 + 규모 2 + 확정성 2 + 신규성 1 = 8",
+        "impact_components": {
+            "business_proximity": 3,
+            "materiality": 2,
+            "certainty_timing": 2,
+            "novelty": 1,
+        },
+        "is_repeat": False,
     }
     articles = [first_article]
     for index in range(1, 8):
@@ -33,6 +40,13 @@ def sample_data():
                 "summary": "첫 문장입니다.\n둘째 문장입니다.\n셋째 문장입니다.",
                 "impact_score": 7,
                 "impact_reason": "직접성 2 + 규모 2 + 확정성 2 + 신규성 1 = 7",
+                "impact_components": {
+                    "business_proximity": 2,
+                    "materiality": 2,
+                    "certainty_timing": 2,
+                    "novelty": 1,
+                },
+                "is_repeat": False,
             }
         )
     return {
@@ -138,13 +152,58 @@ class DailyBriefingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "impact_reason"):
                 run.validate_input(data)
 
-    def test_tied_scores_preserve_rubric_order_not_category_order(self):
+    def test_rejects_missing_or_mismatched_impact_components(self):
+        data = sample_data()
+        del data["articles"][0]["impact_components"]
+        with self.assertRaisesRegex(ValueError, "impact_components"):
+            run.validate_input(data)
+
+        data = sample_data()
+        data["articles"][0]["impact_components"]["novelty"] = 0
+        with self.assertRaisesRegex(ValueError, "구성요소 합계"):
+            run.validate_input(data)
+
+    def test_repeat_without_new_information_is_capped_at_four(self):
+        data = sample_data()
+        article = data["articles"][0]
+        article["impact_components"] = {
+            "business_proximity": 3,
+            "materiality": 3,
+            "certainty_timing": 2,
+            "novelty": 0,
+        }
+        article["is_repeat"] = True
+        article["impact_score"] = 7
+        with self.assertRaisesRegex(ValueError, "반복기사 상한"):
+            run.validate_input(data)
+
+        article["impact_score"] = 4
+        run.validate_input(data)
+
+    def test_categories_are_grouped_and_ranked_by_their_strongest_article(self):
         data = sample_data()
         data["articles"][0].update(title="직접 경쟁사", category="SK온/배터리 경쟁사")
-        data["articles"][1].update(title="간접 시장", category="EV Maker", impact_score=8)
+        data["articles"][1].update(
+            title="간접 시장",
+            category="EV Maker",
+            impact_score=8,
+            impact_components={
+                "business_proximity": 2,
+                "materiality": 3,
+                "certainty_timing": 2,
+                "novelty": 1,
+            },
+        )
+        data["articles"][2].update(
+            title="경쟁사 후속 기사",
+            category="SK온/배터리 경쟁사",
+        )
         email = build_email(data["articles"], data["insight"], data["articles"][0], data["date_str"])
         for body in (email["textBody"], email["htmlBody"]):
-            self.assertLess(body.index("직접 경쟁사"), body.index("간접 시장"))
+            article_section = body.split("주목 기사 인사이트", 1)[0]
+            self.assertLess(article_section.index("직접 경쟁사"), article_section.index("경쟁사 후속 기사"))
+            self.assertLess(article_section.index("경쟁사 후속 기사"), article_section.index("간접 시장"))
+            self.assertEqual(1, article_section.count("SK온/배터리 경쟁사"))
 
     def test_exact_kst_window_and_timezone_required(self):
         for timestamp in ("2026-08-23T08:59:59+09:00", "2026-08-24T09:00:00+09:00", "2026-08-24T08:00:00"):
@@ -169,6 +228,12 @@ class DailyBriefingTests(unittest.TestCase):
         data["articles"][0]["title"] = "구동부품 공장"
         data["articles"][1]["title"] = "경쟁사 자금 확보"
         data["articles"][1]["impact_score"] = 8
+        data["articles"][1]["impact_components"] = {
+            "business_proximity": 3,
+            "materiality": 2,
+            "certainty_timing": 2,
+            "novelty": 1,
+        }
         data["insight_article_url"] = data["articles"][1]["url"]
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.json"
@@ -182,8 +247,28 @@ class DailyBriefingTests(unittest.TestCase):
 
     def test_scores_sort_across_categories_and_summary_lines_survive(self):
         data = sample_data()
-        data["articles"][0].update(title="낮은 중요도", category="EV Maker", impact_score=4)
-        data["articles"][1].update(title="높은 중요도", category="SK온/배터리 경쟁사", impact_score=9)
+        data["articles"][0].update(
+            title="낮은 중요도",
+            category="EV Maker",
+            impact_score=4,
+            impact_components={
+                "business_proximity": 1,
+                "materiality": 1,
+                "certainty_timing": 1,
+                "novelty": 1,
+            },
+        )
+        data["articles"][1].update(
+            title="높은 중요도",
+            category="SK온/배터리 경쟁사",
+            impact_score=9,
+            impact_components={
+                "business_proximity": 3,
+                "materiality": 3,
+                "certainty_timing": 2,
+                "novelty": 1,
+            },
+        )
         email = build_email(data["articles"], data["insight"], data["articles"][1], data["date_str"])
         for body in (email["textBody"], email["htmlBody"]):
             self.assertLess(body.index("높은 중요도"), body.index("낮은 중요도"))
