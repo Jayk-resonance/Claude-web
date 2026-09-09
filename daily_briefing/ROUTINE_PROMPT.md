@@ -1,7 +1,15 @@
-# Codex 예약 프롬프트 백업
+# Codex 로컬 예약 프롬프트 참고본
 
-> 대상: main · 매일 09:00 Asia/Seoul · 현재 모드: Gmail 초안 전용
-> 이 파일은 실제 예약 프롬프트의 백업이며 정상 실행 때 읽을 필요가 없습니다.
+> - 로컬 Automation ID: `9-ev`
+> - 대상: `main` · 매일 09:00 Asia/Seoul · 현재 모드: Gmail 초안 전용
+> - 실제 설정 원본: 이 PC의 `C:\Users\Jupiter King\.codex\automations\9-ev\automation.toml`
+> - 마지막 대조: 2026-09-09 · 상태 `ACTIVE`
+>
+> 이 예약은 이 PC의 로컬 Codex 프로젝트에서 실행되며 모바일 ChatGPT의
+> 클라우드 `Scheduled` 목록에는 표시되지 않을 수 있습니다. 같은 PC의
+> ChatGPT 데스크톱 앱에서 Codex의 로컬 예약을 확인하세요. 아래 내용은
+> 검토·버전 관리를 위한 복사본이며, 이 파일만 수정해도 실제 예약은
+> 자동으로 변경되지 않습니다. 정상 브리핑 실행 때는 이 파일을 읽지 않습니다.
 
 ```text
 매일 오전 9시(Asia/Seoul, 주말 포함)에 다음 저장소의 main 브랜치로 EV·배터리·ESS 뉴스 브리핑을 작성하라.
