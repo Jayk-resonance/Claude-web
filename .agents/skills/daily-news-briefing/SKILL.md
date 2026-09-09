@@ -5,6 +5,8 @@ description: Collect, rank from SK On's business perspective, summarize, and ren
 
 # Daily news briefing
 
+For a human-readable Korean translation, see `SKILL.ko.md`. It is a non-canonical reference and must not be loaded during normal automated runs.
+
 Work from the repository root and use `main` only. Fetch `origin/main`; if the tracked worktree is clean and local `main` is behind, fast-forward only. Never commit, push, create branches, or modify tracked files during a briefing run.
 
 Do not reread `README.md`, `ROUTINE_PROMPT.md`, or Python source on a normal run. The instructions here are canonical; inspect code only after a command failure.
