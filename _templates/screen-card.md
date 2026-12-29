@@ -65,4 +65,4 @@
 
 ## 다음 액션
 
-<PASS면 `/dd`, HOLD면 보류 사유, KILL이면 종료>
+<PASS면 정밀 실사, HOLD면 보류 사유, KILL이면 종료>

@@ -30,14 +30,16 @@ _templates/     산출물 양식
 pipeline.md     전체 현황 보드
 ```
 
-## 슬래시 명령
+## 작업 요청 방법
 
-| 명령 | 하는 일 | 실행 주체 |
+평소 말로 요청한다.
+
+| 요청 예 | 하는 일 | 실행 주체 |
 |---|---|---|
-| `/screen <번호>` | 스크린샷 → 점수카드 + PASS/KILL | `deal-screener` (Sonnet) |
-| `/dd <번호>` | IC 메모 + 레드팀 검증 | 메인(Opus) + `deal-skeptic` (Opus) |
-| `/ask <번호>` | 셀러·플랫폼 질의 이메일 | 메인 |
-| `/compare` | 전체 순위 재정렬 | 메인 |
+| "002 스크리닝해줘" | 스크린샷 → 점수카드 + PASS/KILL (`00-screen.md`) | `deal-screener` (Sonnet) |
+| "002 정밀실사해줘" | IC 메모 (`01-ic-memo.md`) + **레드팀 검증 필수** | 메인(Opus) + `deal-skeptic` (Opus) |
+| "002 질문 만들어줘" | 플랫폼·셀러 영문 이메일 (`02-questions.md`). **플랫폼 먼저 발송** | 메인 |
+| "매물 비교해줘" | 전체 순위 재정렬 (`pipeline.md`) | 메인 |
 
 ---
 
